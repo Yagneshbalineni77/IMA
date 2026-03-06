@@ -10,7 +10,7 @@ module memory_bank #(
 );
     // Synthesizable SRAM model.
     // Depth = 2^ADDR_WIDTH words. Write and read are synchronous.
-    localparam DEPTH = (1 << ADDR_WIDTH);
+    localparam DEPTH = (2**ADDR_WIDTH);
     reg [DATA_WIDTH-1:0] mem [0:DEPTH-1];
 
     always @(posedge clk) begin

@@ -28,7 +28,8 @@ module memory_top_interleaved #(
 
     // Per-port read response
     output wire [(NUM_PORTS*DATA_WIDTH)-1:0]         port_rdata,
-    output wire [NUM_PORTS-1:0]                      port_rvalid
+    output wire [NUM_PORTS-1:0]                      port_rvalid,
+    output wire [NUM_PORTS-1:0]                      port_stall
 );
 
     localparam BANK_BITS     = $clog2(NUM_BANKS);
@@ -154,6 +155,14 @@ module memory_top_interleaved #(
                 .bank_data  (all_banks_rdata),
                 .read_data  (muxed_data)
             );
+
+            // Calculate stall: if port requested but its mapped arbiter didn't grant it
+            wire [NUM_BANKS-1:0] port_gnt_vector;
+            genvar gb;
+            for (gb = 0; gb < NUM_BANKS; gb = gb + 1) begin : gather_gnt
+                assign port_gnt_vector[gb] = bank_gnt_matrix[gb][p];
+            end
+            assign port_stall[p] = port_req[p] & ~port_gnt_vector[mapped_bank_id[p]];
 
             if (PIPELINE_DEPTH > 0) begin : pipelined
                 pipeline_stage #(.WIDTH(DATA_WIDTH)) pipe (

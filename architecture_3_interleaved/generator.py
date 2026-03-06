@@ -109,14 +109,15 @@ def intelligent_architecture_selector(config):
             f"Banks clamped to {actual_banks} (nearest power of 2 ≤ {banks})."
         )
 
-    elif ports >= 3 and priority == "bandwidth":
-        # ARCH 4: Multi-Port — high port count needs full crossbar matrix
+    elif ports >= 4 and clock >= 500:
+        # ARCH 4: Multi-Port — high port count at high clock requires full crossbar matrix
+        # Threshold: ports >= 4 AND clock >= 500MHz distinguishes from standard banked
         selected_arch = "multi_port"
         actual_banks  = banks
         final_arbiter = user_arbiter
         reasoning.append(
             f"DECISION | Arch 4 MULTI-PORT selected: "
-            f"{ports} ports + bandwidth priority => full P×N crossbar routing matrix."
+            f"{ports} ports at {clock}MHz (>=4 ports, >=500MHz) => full P×N crossbar routing matrix."
         )
 
     else:
@@ -221,7 +222,8 @@ module ima_generated_subsystem (
     input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
     input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
     output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
-    output wire [{params['num_ports']}-1:0]              port_rvalid
+    output wire [{params['num_ports']}-1:0]              port_rvalid,
+    output wire [{params['num_ports']}-1:0]              port_stall
 );
     // Block-mapped banked memory using address_map_block + arbiter_{params['arbiter_type']}
     memory_top_banked #(
@@ -234,7 +236,8 @@ module ima_generated_subsystem (
         .clk(clk), .reset(reset),
         .port_req(port_req), .port_we(port_we),
         .port_addr(port_addr), .port_wdata(port_wdata),
-        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid),
+        .port_stall(port_stall)
     );
 endmodule
 """
@@ -252,7 +255,8 @@ module ima_generated_subsystem (
     input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
     input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
     output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
-    output wire [{params['num_ports']}-1:0]              port_rvalid
+    output wire [{params['num_ports']}-1:0]              port_rvalid,
+    output wire [{params['num_ports']}-1:0]              port_stall
 );
     // Interleaved crossbar: LSB routing => sequential addresses hit different banks in parallel
     // Theoretical peak BW = {params['num_banks']} banks x {params['data_width']}b x {params['clock']}MHz
@@ -266,7 +270,8 @@ module ima_generated_subsystem (
         .clk(clk), .reset(reset),
         .port_req(port_req), .port_we(port_we),
         .port_addr(port_addr), .port_wdata(port_wdata),
-        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid),
+        .port_stall(port_stall)
     );
 endmodule
 """
@@ -284,7 +289,8 @@ module ima_generated_subsystem (
     input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
     input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
     output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
-    output wire [{params['num_ports']}-1:0]              port_rvalid
+    output wire [{params['num_ports']}-1:0]              port_rvalid,
+    output wire [{params['num_ports']}-1:0]              port_stall
 );
     // Full {params['num_ports']}x{params['num_banks']} crossbar matrix
     // Arbiter: {params['arbiter_type']} per bank
@@ -298,7 +304,8 @@ module ima_generated_subsystem (
         .clk(clk), .reset(reset),
         .port_req(port_req), .port_we(port_we),
         .port_addr(port_addr), .port_wdata(port_wdata),
-        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid),
+        .port_stall(port_stall)
     );
 endmodule
 """

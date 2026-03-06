@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IMA Generator — Intelligent Memory Architect</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --accent: #238636;
+      --blue: #1f6feb;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --cyan: #79c0ff;
+      --green: #3fb950;
+      --gold: #d29922;
+      --purple: #bc8cff;
+      --red: #f85149;
+      --orange: #ffa657;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 {
+      font-size: 1.15rem;
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    header span {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .badge {
+      background: var(--border);
+      color: var(--muted);
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 0;
+      height: calc(100vh - 53px);
+    }
+
+    /* Input panel */
+    .input-panel {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-title {
+      padding: 14px 20px 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .params {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .param-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .param-row label {
+      font-size: 0.85rem;
+      color: var(--text);
+      flex: 1;
+    }
+
+    .param-row select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.85rem;
+      width: 140px;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .param-row select:focus {
+      border-color: var(--blue);
+    }
+
+    .param-row select:hover {
+      border-color: var(--muted);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 0;
+    }
+
+    .section-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 0;
+    }
+
+    .btn-area {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #2ea043;
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary.loading {
+      background: #1a472a;
+      cursor: wait;
+    }
+
+    /* Output panel */
+    .output-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Result card */
+    .result-card {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      min-height: 88px;
+    }
+
+    .arch-badge {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--muted);
+      transition: color 0.4s;
+    }
+
+    .result-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-value {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      font-family: 'Consolas', monospace;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      padding: 0 16px;
+    }
+
+    .tab {
+      padding: 10px 18px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      color: var(--cyan);
+      border-bottom-color: var(--cyan);
+    }
+
+    .tab:hover:not(.active) {
+      color: var(--text);
+    }
+
+    /* Tab content */
+    .tab-content {
+      flex: 1;
+      overflow: hidden;
+      display: none;
+    }
+
+    .tab-content.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-box {
+      flex: 1;
+      overflow-y: auto;
+      background: #010409;
+      padding: 16px 20px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Tradeoff table */
+    .tradeoff-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
+    }
+
+    .arch-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .arch-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      transition: border-color 0.2s;
+    }
+
+    .arch-card.selected {
+      border-color: var(--green);
+    }
+
+    .arch-card.rejected {
+      opacity: 0.7;
+    }
+
+    .arch-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .arch-card-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .arch-card-status {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
+    .status-selected {
+      background: rgba(63, 185, 80, 0.15);
+      color: var(--green);
+    }
+
+    .status-rejected {
+      background: rgba(248, 81, 73, 0.1);
+      color: var(--red);
+    }
+
+    .arch-card-reason {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .score-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+      width: 72px;
+      flex-shrink: 0;
+    }
+
+    .score-bar-bg {
+      flex: 1;
+      height: 5px;
+      background: var(--border);
+      border-radius: 3px;
+    }
+
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+
+    /* Placeholder */
+    .placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 12px;
+      color: var(--muted);
+    }
+
+    .placeholder-icon {
+      font-size: 3rem;
+      opacity: 0.3;
+    }
+
+    .placeholder-text {
+      font-size: 0.9rem;
+    }
+
+    /* Spinner */
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #ffffff44;
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    /* Arch colors */
+    .color-monolithic {
+      color: #58a6ff;
+    }
+
+    .color-banked {
+      color: #3fb950;
+    }
+
+    .color-interleaved {
+      color: #d29922;
+    }
+
+    .color-multi_port {
+      color: #bc8cff;
+    }
+
+    .color-replicated {
+      color: #f85149;
+    }
+
+    .fill-monolithic {
+      background: #58a6ff;
+    }
+
+    .fill-banked {
+      background: #3fb950;
+    }
+
+    .fill-interleaved {
+      background: #d29922;
+    }
+
+    .fill-multi_port {
+      background: #bc8cff;
+    }
+
+    .fill-replicated {
+      background: #f85149;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>⚡ Intelligent Memory Architect (IMA) Generator</h1>
+    <span>All 6 Architectures</span>
+    <span class="badge">v2.0</span>
+  </header>
+
+  <div class="layout">
+
+    <!-- INPUT PANEL -->
+    <div class="input-panel">
+      <div class="panel-title">Input Parameters</div>
+      <div class="params">
+
+        <div class="section-label">Memory</div>
+        <div class="param-row">
+          <label>Memory Size (KB)</label>
+          <select id="memory_size">
+            <option>2</option>
+            <option>4</option>
+            <option>8</option>
+            <option>16</option>
+            <option>32</option>
+            <option selected>64</option>
+            <option>128</option>
+            <option>256</option>
+            <option>512</option>
+            <option>1024</option>
+            <option>2048</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Data Width (bits)</label>
+          <select id="data_width">
+            <option>8</option>
+            <option>16</option>
+            <option selected>32</option>
+            <option>64</option>
+            <option>128</option>
+            <option>256</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-label">Ports</div>
+        <div class="param-row">
+          <label>Total Ports</label>
+          <select id="num_ports">
+            <option>1</option>
+            <option selected>2</option>
+            <option>3</option>
+            <option>4</option>
+            <option>5</option>
+            <option>6</option>
+            <option>7</option>
+            <option>8</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Read Ports</label>
+          <select id="read_ports">
+            <option>0</option>
+            <option selected>1</option>
+            <option>2</option>
+            <option>3</option>
+            <option>4</option>
+            <option>5</option>
+            <option>6</option>
+            <option>7</option>
+            <option>8</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Write Ports</label>
+          <select id="write_ports">
+            <option>0</option>
+            <option selected>1</option>
+            <option>2</option>
+            <option>3</option>
+            <option>4</option>
+            <option>5</option>
+            <option>6</option>
+            <option>7</option>
+            <option>8</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-label">Performance</div>
+        <div class="param-row">
+          <label>Priority</label>
+          <select id="priority">
+            <option selected>bandwidth</option>
+            <option>latency</option>
+            <option>power</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Clock Freq (MHz)</label>
+          <select id="clock_frequency">
+            <option>50</option>
+            <option>100</option>
+            <option>150</option>
+            <option>200</option>
+            <option>250</option>
+            <option>300</option>
+            <option>400</option>
+            <option selected>500</option>
+            <option>600</option>
+            <option>800</option>
+            <option>1000</option>
+            <option>1200</option>
+            <option>1500</option>
+            <option>2000</option>
+            <option>2500</option>
+            <option>3000</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Access Pattern</label>
+          <select id="access_pattern">
+            <option selected>sequential</option>
+            <option>random</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-label">Banking &amp; Control</div>
+        <div class="param-row">
+          <label>Max Banks</label>
+          <select id="max_banks">
+            <option>1</option>
+            <option>2</option>
+            <option selected>4</option>
+            <option>8</option>
+            <option>16</option>
+            <option>32</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Pipeline Depth</label>
+          <select id="pipeline_depth">
+            <option>0</option>
+            <option selected>1</option>
+            <option>2</option>
+            <option>3</option>
+            <option>4</option>
+            <option>5</option>
+          </select>
+        </div>
+        <div class="param-row">
+          <label>Arbiter Type</label>
+          <select id="arbiter_type">
+            <option selected>round_robin</option>
+            <option>priority</option>
+            <option>age_based</option>
+            <option>none</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btn-area">
+        <button class="btn btn-primary" id="generateBtn" onclick="runGenerator()">
+          <span id="btnIcon">⚙</span>
+          <span id="btnText">Generate Architecture</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- OUTPUT PANEL -->
+    <div class="output-panel">
+
+      <!-- Result card -->
+      <div class="result-card" id="resultCard">
+        <div id="archBadge" class="arch-badge" style="color:var(--muted)">— / —</div>
+        <div class="result-stats" id="resultStats">
+          <div class="placeholder-text" style="color:var(--muted)">Configure parameters and click Generate</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('log')">Decision Log</div>
+        <div class="tab" onclick="switchTab('tradeoff')">Tradeoff Analysis</div>
+        <div class="tab" id="tbTabBtn" onclick="switchTab('testbench')" style="display:none">PPA Testbench</div>
+      </div>
+
+      <!-- Decision log tab -->
+      <div class="tab-content active" id="tab-log">
+        <div class="code-box" id="logBox">
+          Waiting for input...
+
+          Set your parameters on the left and click "Generate Architecture" to see the IMA
+          Decision Engine output here.
+        </div>
+      </div>
+
+      <!-- Tradeoff analysis tab -->
+      <div class="tab-content" id="tab-tradeoff">
+        <div class="tradeoff-content" id="tradeoffContent">
+          <div class="placeholder">
+            <div class="placeholder-icon">📊</div>
+            <div class="placeholder-text">Tradeoff analysis will appear here after generation.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Testbench tab -->
+      <div class="tab-content" id="tab-testbench">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+          <div style="font-size:0.85rem; color:var(--muted); font-family:monospace;" id="tbFilename">tb_ima.v</div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-primary"
+              style="padding:4px 12px; font-size:0.8rem; width:auto; background:var(--muted);"
+              onclick="downloadSelectedTestbench()">Download .v</button>
+            <button class="btn btn-primary" id="simBtn" style="padding:4px 12px; font-size:0.8rem; width:auto;"
+              onclick="runSimulation()">▶ Run Simulation</button>
+          </div>
+        </div>
+        <div class="code-box" id="tbBox" style="font-size:0.75rem; max-height: 250px; flex: none; overflow-y: auto;">
+          Testbench will appear here...
+        </div>
+        <div style="display:none; flex-direction:column; flex:1; min-height:0; margin-top:12px;" id="simOutWrap">
+          <h4 style="margin-bottom:8px; font-size:0.85rem; color:var(--text);">Simulation Output (Icarus Verilog)</h4>
+          <div class="code-box" id="simLogBox"
+            style="font-size:0.75rem; background:#0d1117; color:#58a6ff; white-space: pre-wrap; margin-bottom: 0px;">
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const ARCH_COLORS = {
+      monolithic: '#58a6ff',
+      banked: '#3fb950',
+      interleaved: '#d29922',
+      multi_port: '#bc8cff',
+      replicated: '#f85149',
+    };
+
+    const ARCH_LABELS = {
+      monolithic: 'Arch 1 — Monolithic',
+      banked: 'Arch 2 — Banked',
+      interleaved: 'Arch 3 — Interleaved',
+      multi_port: 'Arch 4 — Multi-Port',
+      replicated: 'Arch 5 — Replicated',
+    };
+
+    const SCORES = {
+      monolithic: { Bandwidth: 1, Latency: 5, Power: 5, Area: 5, Scalability: 1, Complexity: 1 },
+      banked: { Bandwidth: 3, Latency: 3, Power: 3, Area: 3, Scalability: 3, Complexity: 2 },
+      interleaved: { Bandwidth: 5, Latency: 3, Power: 3, Area: 3, Scalability: 5, Complexity: 3 },
+      multi_port: { Bandwidth: 5, Latency: 4, Power: 2, Area: 2, Scalability: 4, Complexity: 5 },
+      replicated: { Bandwidth: 4, Latency: 5, Power: 1, Area: 1, Scalability: 2, Complexity: 3 },
+    };
+
+    const REJECTION_REASONS = {
+      monolithic: (c, sel) =>
+        `<b>Why rejected:</b> Monolithic memory has exactly one port with no arbitration and no banking — the simplest possible design. Your config requests <b>${c.num_ports} port(s)</b>, which means multiple masters need simultaneous memory access. A monolithic design would force all ${c.num_ports} ports to queue behind a single SRAM gate, serializing every access and losing all parallelism. It only makes sense when a single bus master owns the memory exclusively (e.g., a bare-metal microcontroller with no RTOS).`,
+
+      banked: (c, sel) =>
+        `<b>Why not the only choice:</b> Standard banked (block-mapped) memory was evaluated as the fallback, but your parameter combination activated a more specialized architecture (<b>${sel.toUpperCase().replace('_', '-')}</b>). Banked memory uses the top bits of the address to select a bank, keeping related data co-located in one physical SRAM block. It's the correct choice when access is random and no extreme performance target is set — but your specific combination of port count, clock, or access pattern triggered a better match.`,
+
+      interleaved: (c, sel) =>
+        `<b>Why rejected:</b> Interleaved memory is designed for one purpose — <b>maximum sequential bandwidth</b>. It routes consecutive addresses across different banks using the bottom address bits (addr[k-1:0] selects the bank), so Address 0 → Bank 0, Address 1 → Bank 1, Address 2 → Bank 2, etc. This lets N banks fire in the same clock cycle for a linear stream. The trigger requires <b>access_pattern = 'sequential' AND priority = 'bandwidth'</b>. Your config has <b>pattern='${c.access_pattern}'</b> and <b>priority='${c.priority}'</b>. ${c.access_pattern !== 'sequential' ? `With random access, consecutive requests would frequently land on the same bank anyway — the LSB interleave gains nothing and you'd pay extra routing complexity for zero benefit.` : `Only when both conditions are true can the hardware guarantee conflict-free parallel bank access.`}`,
+
+      multi_port: (c, sel) =>
+        `<b>Why rejected:</b> Multi-Port builds a full <b>${c.num_ports}×N crossbar matrix</b> — every port is directly wired to every bank through a dedicated per-bank arbiter. This handles truly chaotic concurrent traffic where any port may access any bank at any time (e.g., 8-way AI tensor accelerators, shared L2 caches in many-core CPUs). The hardware cost scales as O(P×N), so it's only justified when both port count AND clock frequency are high. Trigger condition: <b>num_ports ≥ 4 AND clock ≥ 500 MHz</b>. Your config has <b>${c.num_ports} port(s) at ${c.clock_frequency} MHz</b>. ${c.num_ports < 4 ? `With ${c.num_ports} port(s), a simpler topology handles the traffic without a full crossbar.` : `At ${c.clock_frequency} MHz, the timing budget doesn't require the full crossbar overhead.`}`,
+
+      replicated: (c, sel) =>
+        `<b>Why rejected:</b> Replicated memory creates <b>N physical copies of the entire SRAM</b> — one dedicated replica per read port. Every reader gets its own private SRAM with zero arbitration and zero wait cycles. Writes are broadcast simultaneously to all replicas to maintain coherence. This is the only way to serve ${c.num_ports} readers in the same clock cycle with guaranteed single-cycle latency. The area cost is N × memory_size — a steep price only worth paying when absolute minimum read latency is non-negotiable. Trigger: <b>read_ports > write_ports AND priority = 'latency'</b>. Your config has <b>${c.read_ports}R / ${c.write_ports}W</b> and priority='${c.priority}'. ${c.priority !== 'latency' ? `You're optimizing for '${c.priority}', not raw latency — replication's massive area cost isn't justified here.` : `Your read/write ratio (${c.read_ports}R vs ${c.write_ports}W) doesn't meet the reads-dominate requirement.`}`,
+    };
+
+    let lastConfig = null;
+    let lastResult = null;
+
+    function getConfig() {
+      return {
+        memory_size: +document.getElementById('memory_size').value,
+        data_width: +document.getElementById('data_width').value,
+        num_ports: +document.getElementById('num_ports').value,
+        read_ports: +document.getElementById('read_ports').value,
+        write_ports: +document.getElementById('write_ports').value,
+        priority: document.getElementById('priority').value,
+        clock_frequency: +document.getElementById('clock_frequency').value,
+        access_pattern: document.getElementById('access_pattern').value,
+        max_banks: +document.getElementById('max_banks').value,
+        pipeline_depth: +document.getElementById('pipeline_depth').value,
+        arbiter_type: document.getElementById('arbiter_type').value,
+      };
+    }
+
+    async function runGenerator() {
+      const btn = document.getElementById('generateBtn');
+      const icon = document.getElementById('btnIcon');
+      const text = document.getElementById('btnText');
+
+      btn.classList.add('loading');
+      icon.innerHTML = '<div class="spinner"></div>';
+      text.textContent = 'Running...';
+
+      const config = getConfig();
+      lastConfig = config;
+
+      try {
+        const res = await fetch('/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(config),
+        });
+        const data = await res.json();
+
+        if (!data.success) throw new Error(data.error);
+
+        updateResultCard(data);
+        updateLogBox(data);
+        updateTradeoffPanel(data, config);
+        lastResult = data;
+
+        // Fetch Testbench generated for this specific configuration
+        const tbRes = await fetch('/generate_testbench', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        const tbData = await tbRes.json();
+
+        if (tbData.success) {
+          document.getElementById('tbBox').textContent = tbData.code;
+          document.getElementById('tbFilename').textContent = tbData.filename;
+          document.getElementById('tbTabBtn').style.display = 'block';
+          document.getElementById('simOutWrap').style.display = 'none'; // reset sim output on new generate
+        }
+
+      } catch (e) {
+        document.getElementById('logBox').textContent = `Error: ${e.message}`;
+      } finally {
+        btn.classList.remove('loading');
+        icon.textContent = '⚙';
+        text.textContent = 'Generate Architecture';
+      }
+    }
+
+    function updateResultCard(data) {
+      const arch = data.architecture;
+      const color = ARCH_COLORS[arch] || '#79c0ff';
+      const pipeTag = data.pipeline_overridden
+        ? ` &nbsp;<span style="font-size:0.75rem;background:rgba(255,166,87,0.15);color:#ffa657;padding:2px 8px;border-radius:10px;vertical-align:middle">⚡ Pipeline Override Active</span>`
+        : '';
+
+      document.getElementById('archBadge').innerHTML =
+        `${(ARCH_LABELS[arch] || arch).toUpperCase()}${pipeTag}`;
+      document.getElementById('archBadge').style.color = color;
+
+      document.getElementById('resultStats').innerHTML = `
+    <div class="stat"><div class="stat-label">Banks</div><div class="stat-value">${data.num_banks}</div></div>
+    <div class="stat"><div class="stat-label">Ports</div><div class="stat-value">${data.num_ports}</div></div>
+    <div class="stat"><div class="stat-label">ADDR WIDTH</div><div class="stat-value">${data.addr_width} bits</div></div>
+    <div class="stat"><div class="stat-label">Data Width</div><div class="stat-value">${data.data_width} bits</div></div>
+    <div class="stat"><div class="stat-label">Pipeline</div><div class="stat-value" style="color:${data.pipeline_overridden ? '#ffa657' : 'var(--text)'}">${data.pipeline_depth}${data.pipeline_overridden ? ' ⚡' : ''}</div></div>
+    <div class="stat"><div class="stat-label">Arbiter</div><div class="stat-value">${data.arbiter_type}</div></div>
+    <div class="stat"><div class="stat-label">Peak BW</div><div class="stat-value" style="color:${color}">${data.peak_bw} GB/s</div></div>
+  `;
+    }
+
+    function updateLogBox(data) {
+      const log = data.decision_log.map((l, i) => `  ${i + 1}. ${l}`).join('\n');
+      document.getElementById('logBox').textContent =
+        `${'='.repeat(58)}
+  IMA DECISION ENGINE OUTPUT
+${'='.repeat(58)}
+  Architecture   : ${data.architecture.toUpperCase()}
+  DATA_WIDTH     : ${data.data_width} bits
+  ADDR_WIDTH     : ${data.addr_width} bits
+  NUM_BANKS      : ${data.num_banks}
+  NUM_PORTS      : ${data.num_ports}
+  ARBITER        : ${data.arbiter_type}
+  PIPELINE_DEPTH : ${data.pipeline_depth}${data.pipeline_overridden ? ' (OVERRIDDEN — clock safety)' : ''}
+  Peak BW est.   : ${data.peak_bw} GB/s
+${'='.repeat(58)}
+
+  Decision Log:
+${log}
+`;
+    }
+
+    function updateTradeoffPanel(data, config) {
+      const selected = data.architecture;
+      const pipeOverride = data.pipeline_overridden;
+      const allArchs = ['monolithic', 'banked', 'interleaved', 'multi_port', 'replicated'];
+      const metrics = ['Bandwidth', 'Latency', 'Power', 'Area', 'Scalability', 'Complexity'];
+      const barColors = { Bandwidth: '#3fb950', Latency: '#79c0ff', Power: '#d29922', Area: '#bc8cff', Scalability: '#58a6ff', Complexity: '#f85149' };
+      const metricDesc = { Bandwidth: 'Sustained throughput (GB/s)', Latency: 'Cycles from req to valid data', Power: 'Dynamic + static power draw', Area: 'Silicon / FPGA resource cost', Scalability: 'Scales with more ports/banks', Complexity: 'RTL lines + verification effort' };
+
+      const cards = allArchs.map(arch => {
+        const isSelected = arch === selected;
+        const color = ARCH_COLORS[arch];
+        const reason = isSelected
+          ? `<b>Selected ✅</b> — This architecture is the optimal match. The IMA engine evaluated all 5 structural architectures against your priority (<b>${config.priority}</b>), access pattern (<b>${config.access_pattern}</b>), and port/clock combination (<b>${config.num_ports} ports @ ${config.clock_frequency} MHz</b>). None of the specialized architectures fit better.`
+          : (REJECTION_REASONS[arch] ? REJECTION_REASONS[arch](config, selected) : '');
+
+        const scoreBars = metrics.map(m => {
+          const score = SCORES[arch]?.[m] || 0;
+          const pct = score * 20;
+          return `<div class="score-row" title="${metricDesc[m]}">
+        <div class="score-label">${m}</div>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${pct}%;background:${barColors[m]}"></div></div>
+        <div style="font-size:0.7rem;color:var(--muted);width:28px;text-align:right">${score}/5</div>
+      </div>`;
+        }).join('');
+
+        return `<div class="arch-card ${isSelected ? 'selected' : 'rejected'}">
+      <div class="arch-card-header">
+        <div class="arch-card-name" style="color:${color}">${ARCH_LABELS[arch]}</div>
+        <div class="arch-card-status ${isSelected ? 'status-selected' : 'status-rejected'}">${isSelected ? '✅ Selected' : '❌ Rejected'}</div>
+      </div>
+      <div class="arch-card-reason" style="margin-bottom:12px;line-height:1.6">${reason}</div>
+      <div style="font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Performance Profile</div>
+      ${scoreBars}
+    </div>`;
+      }).join('');
+
+      // Arch 6 — Pipeline Overlay card
+      const c6 = pipeOverride ? '#ffa657' : 'var(--muted)';
+      const p6Status = pipeOverride
+        ? `<div class="arch-card-status" style="background:rgba(255,166,87,0.15);color:#ffa657">⚡ Overlay Active</div>`
+        : `<div class="arch-card-status status-rejected">Not Triggered</div>`;
+      const p6Reason = pipeOverride
+        ? `<b>Pipeline Overlay ACTIVE ⚡</b> — Your clock target of <b>${data.clock} MHz</b> means each clock cycle lasts only <b>${(1000 / data.clock).toFixed(2)} ns</b>. At that speed, the electrical signal cannot travel through the full combinational path (Port Request → Address Decode → Arbiter → SRAM Cell → Read Mux → Output) in time — this is called a <b>setup timing violation</b>, and it causes the flip-flops to capture corrupted data. The IMA generator automatically inserted <b>${data.pipeline_depth} pipeline register stage(s)</b>, slicing the path into shorter segments. Your requested depth was ${data.user_pipeline} — it was overridden to ${data.pipeline_depth} to guarantee correct hardware behavior. The tradeoff: read latency increases by ${data.pipeline_depth} clock cycle(s), but the design can now run reliably at ${data.clock} MHz.`
+        : `<b>Pipeline Overlay NOT triggered.</b> At <b>${data.clock} MHz</b> (${(1000 / data.clock).toFixed(2)} ns/cycle), the full combinational datapath fits comfortably within one clock cycle — no pipeline registers are needed. Your requested pipeline_depth of <b>${data.user_pipeline}</b> is preserved as-is. If you increase the clock to ≥500 MHz, ≥1000 MHz, or ≥1500 MHz, the generator will progressively add more pipeline stages to maintain timing closure.`;
+
+      const thresholds = [[500, 1], [1000, 2], [1500, 3]].map(([f, d]) =>
+        `<div style="${data.clock >= f ? 'color:var(--text);font-weight:600' : 'color:var(--muted)'}">
+      ${data.clock >= f ? '▶' : '○'} ≥ ${f} MHz → depth ${d} ${data.clock >= f && data.clock < (f === 1500 ? 99999 : ([500, 1000, 1500][[500, 1000, 1500].indexOf(f) + 1] || 99999)) ? '<span style="color:#ffa657">← your clock</span>' : ''}
+    </div>`).join('');
+
+      const arch6Card = `<div class="arch-card" style="border-color:${pipeOverride ? '#ffa657' : 'var(--border)'}">
+    <div class="arch-card-header">
+      <div class="arch-card-name" style="color:${c6}">Arch 6 — Pipeline Overlay</div>
+      ${p6Status}
+    </div>
+    <div class="arch-card-reason" style="margin-bottom:12px;line-height:1.6">${p6Reason}</div>
+    <div style="font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px">Override Thresholds</div>
+    <div style="font-size:0.8rem;display:flex;flex-direction:column;gap:4px">${thresholds}</div>
+  </div>`;
+
+      document.getElementById('tradeoffContent').innerHTML = `
+    <h3 style="margin-bottom:4px;font-size:0.95rem;color:var(--text)">Architecture Comparison</h3>
+    <p style="margin-bottom:16px;font-size:0.8rem;color:var(--muted)">Why <b style="color:${ARCH_COLORS[selected]}">${ARCH_LABELS[selected]}</b> was selected and every other architecture was rejected for your configuration.</p>
+    <div class="arch-cards">${cards}${arch6Card}</div>
+  `;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach((t, i) => {
+        t.classList.toggle('active', ['log', 'tradeoff', 'testbench'][i] === name);
+      });
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+    }
+
+    function downloadSelectedTestbench() {
+      const code = document.getElementById('tbBox').textContent;
+      const filename = document.getElementById('tbFilename').textContent;
+      const blob = new Blob([code], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function runSimulation() {
+      if (!lastResult) return;
+      const simBtn = document.getElementById('simBtn');
+      const simWrap = document.getElementById('simOutWrap');
+      const simLog = document.getElementById('simLogBox');
+
+      simBtn.textContent = 'Running...';
+      simBtn.classList.add('loading');
+      simWrap.style.display = 'flex';
+      simLog.textContent = 'Compiling and running simulation. Please wait...';
+
+      try {
+        const res = await fetch('/run_simulation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            result: lastResult,
+            tb_code: document.getElementById('tbBox').textContent,
+            tb_filename: document.getElementById('tbFilename').textContent
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error);
+        simLog.textContent = data.log;
+      } catch (e) {
+        simLog.textContent = `Error running simulation: ${e.message}`;
+      } finally {
+        simBtn.textContent = '▶ Run Simulation';
+        simBtn.classList.remove('loading');
+      }
+    }
+  </script>
+</body>
+
+</html>
