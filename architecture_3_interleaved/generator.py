@@ -1,12 +1,24 @@
 """
 =============================================================================
-INTELLIGENT MEMORY ARCHITECT (IMA) Generator
+INTELLIGENT MEMORY ARCHITECT (IMA) Generator — Full Decision Engine
 =============================================================================
-Reads user parameters from config.json, performs hardware math calculations,
-selects the appropriate Verilog modules, and auto-generates a parameterized
-top-level Verilog wrapper (ima_generated_subsystem.v).
+Handles all 11 input parameters, selects from 6 memory architectures,
+applies pipeline safety overrides, and auto-generates a parameterized
+Verilog wrapper (ima_generated_subsystem.v).
 
-Supported arbiter_type values: "round_robin", "priority", "age_based"
+Architecture Map:
+  Arch 1 — Monolithic       : Single port, zero overhead
+  Arch 2 — Banked           : Multi-bank, random access pattern
+  Arch 3 — Interleaved      : Multi-bank, sequential access, max bandwidth
+  Arch 4 — Multi-Port       : High port count crossbar matrix
+  Arch 5 — Replicated       : Read-heavy, latency-optimized
+  Arch 6 — Pipelined Overlay: Automatically applied at high clock speeds
+
+Parameters (from config.json):
+  Decision  : num_ports, read_ports, write_ports, priority,
+              access_pattern, max_banks, clock_frequency
+  Sizing    : memory_size, data_width
+  Override  : pipeline_depth, arbiter_type
 =============================================================================
 """
 
@@ -15,156 +27,382 @@ import math
 import os
 
 
+# =============================================================================
+# PARAMETER LOADING
+# =============================================================================
+
 def load_config(filepath="config.json"):
-    """Reads the user parameters from the JSON config file."""
+    """Reads all 11 user parameters from config.json."""
     with open(filepath, "r") as f:
-        config = json.load(f)
-    return config
+        return json.load(f)
 
 
-def calculate_hardware_parameters(config):
+# =============================================================================
+# INTELLIGENT ARCHITECTURE SELECTOR — FULL DECISION ENGINE
+# =============================================================================
+
+def intelligent_architecture_selector(config):
     """
-    Converts high-level user requirements into RTL bit-widths and module choices.
-
-    Steps:
-      1. Convert memory_size (KB) → total addressable words → ADDR_WIDTH bits
-      2. Clamp num_banks to the nearest lower power of 2 (required for LSB interleaving)
-      3. Select arbiter module based on arbiter_type
-      4. Confirm pipeline_depth from config
+    Processes all 11 parameters across three categories:
+      1. Decision params  → which architecture to build
+      2. Sizing params    → how wide the wires are (ADDR_WIDTH)
+      3. Override params  → safety validation and correction
     """
-    print("=" * 60)
-    print("  INTELLIGENT MEMORY ARCHITECT (IMA) - Decision Engine")
-    print("=" * 60)
 
-    # --- 1. Address Width Calculation ---
-    mem_bytes      = config["memory_size"] * 1024          # KB → bytes
-    bytes_per_word = config["data_width"] // 8              # bits → bytes
-    total_words    = mem_bytes // bytes_per_word            # total addressable words
-    addr_width     = math.ceil(math.log2(total_words))     # bits needed
+    # --- 1. EXTRACT ALL 11 PARAMETERS ---
+    mem_size_kb   = config["memory_size"]
+    data_width    = config["data_width"]
+    ports         = config["num_ports"]
+    reads         = config["read_ports"]
+    writes        = config["write_ports"]
+    priority      = config["priority"]
+    clock         = config["clock_frequency"]
+    pattern       = config["access_pattern"]
+    banks         = config["max_banks"]
+    user_pipeline = config["pipeline_depth"]
+    user_arbiter  = config["arbiter_type"]
 
-    print(f"\n[Memory]")
-    print(f"  Size          : {config['memory_size']} KB")
-    print(f"  Data Width    : {config['data_width']} bits")
-    print(f"  Total Words   : {total_words}")
-    print(f"  → ADDR_WIDTH  : {addr_width} bits")
+    reasoning = []
 
-    # --- 2. Bank Selection (must be power of 2 for zero-gate LSB interleaving) ---
-    num_banks = config["max_banks"]
-    if num_banks > 1 and not (num_banks & (num_banks - 1) == 0):
-        num_banks = 2 ** int(math.log2(num_banks))
-        print(f"  ⚠ max_banks not a power of 2 — clamped to {num_banks}")
+    # --- 2. SIZING PARAMETERS: Calculate ADDR_WIDTH ---
+    # memory_size (KB) + data_width (bits) → total addressable words → log2 → bits
+    total_bytes    = mem_size_kb * 1024
+    bytes_per_word = data_width // 8
+    total_words    = total_bytes // bytes_per_word
+    addr_width     = math.ceil(math.log2(total_words))
+    reasoning.append(
+        f"SIZING | ADDR_WIDTH = {addr_width} bits "
+        f"[{mem_size_kb}KB / {data_width}-bit word = {total_words} words => log2({total_words}) = {addr_width}]"
+    )
 
-    bank_bits = int(math.log2(num_banks))
-    row_addr_width = addr_width - bank_bits
+    # --- 3. ARCHITECTURE DECISION TREE ---
 
-    print(f"\n[Banking]")
-    print(f"  Architecture  : INTERLEAVED (priority: {config['priority']})")
-    print(f"  NUM_BANKS     : {num_banks}  (bank_bits = {bank_bits})")
-    print(f"  Row ADDR_WIDTH: {row_addr_width} bits per bank")
+    if ports == 1:
+        # ARCH 1: Single-port monolithic — simplest possible, zero overhead
+        selected_arch = "monolithic"
+        actual_banks  = 1
+        final_arbiter = "none"   # Arbiter is useless with one port — forced override
+        reasoning.append(
+            "DECISION | Arch 1 MONOLITHIC selected: "
+            "Single port requires zero-overhead direct memory. Arbiter forced to 'none'."
+        )
 
-    # --- 3. Arbiter Selection ---
-    arbiter_map = {
-        "round_robin": "arbiter_round_robin",
-        "priority":    "arbiter_priority",
-        "age_based":   "arbiter_age_based",
-    }
-    selected_arbiter = arbiter_map.get(config["arbiter_type"], "arbiter_round_robin")
+    elif reads > writes and priority == "latency":
+        # ARCH 5: Replicated — read-heavy workloads, each port gets its own copy
+        selected_arch = "replicated"
+        actual_banks  = ports    # One replica per read port
+        final_arbiter = "none"   # Reads never collide across replicas
+        reasoning.append(
+            f"DECISION | Arch 5 REPLICATED selected: "
+            f"Read-dominant ({reads}R/{writes}W) + latency priority => {ports} replicas, no arbiter needed."
+        )
 
-    print(f"\n[Arbitration]")
-    print(f"  Requested     : {config['arbiter_type']}")
-    print(f"  Module Mapped : {selected_arbiter}")
+    elif pattern == "sequential" and priority == "bandwidth":
+        # ARCH 3: Interleaved — sequential access pattern, LSB-based bank routing
+        selected_arch = "interleaved"
+        # Banks MUST be power of 2 for zero-gate LSB routing: addr % 2^k = addr[k-1:0]
+        actual_banks  = 2 ** int(math.log2(banks)) if banks > 1 else 2
+        final_arbiter = user_arbiter
+        reasoning.append(
+            f"DECISION | Arch 3 INTERLEAVED selected: "
+            f"Sequential + bandwidth priority => LSB interleaving. "
+            f"Banks clamped to {actual_banks} (nearest power of 2 ≤ {banks})."
+        )
 
-    # --- 4. Pipeline ---
-    pipeline_depth = config["pipeline_depth"]
-    print(f"\n[Pipeline]")
-    print(f"  Clock Target  : {config['clock_frequency']} MHz")
-    print(f"  PIPELINE_DEPTH: {pipeline_depth} {'(output registered)' if pipeline_depth > 0 else '(combinational bypass)'}")
+    elif ports >= 3 and priority == "bandwidth":
+        # ARCH 4: Multi-Port — high port count needs full crossbar matrix
+        selected_arch = "multi_port"
+        actual_banks  = banks
+        final_arbiter = user_arbiter
+        reasoning.append(
+            f"DECISION | Arch 4 MULTI-PORT selected: "
+            f"{ports} ports + bandwidth priority => full P×N crossbar routing matrix."
+        )
+
+    else:
+        # ARCH 2: Standard Banked — general multi-bank parallel access
+        selected_arch = "banked"
+        actual_banks  = banks
+        final_arbiter = user_arbiter
+        reasoning.append(
+            "DECISION | Arch 2 BANKED selected: "
+            "General-purpose multi-bank architecture for parallel random access."
+        )
+
+    # --- 4. PIPELINE SAFETY OVERRIDE (Arch 6 Overlay) ---
+    # If user sets pipeline_depth too low for the target clock, we override
+    # to prevent timing violations (setup/hold failures at high Fmax).
+    required_pipeline = 0
+    if   clock >= 1500: required_pipeline = 3
+    elif clock >= 1000: required_pipeline = 2
+    elif clock >= 500:  required_pipeline = 1
+
+    final_pipeline = max(user_pipeline, required_pipeline)
+
+    if final_pipeline > user_pipeline:
+        reasoning.append(
+            f"OVERRIDE | Arch 6 PIPELINE OVERLAY: "
+            f"User requested depth={user_pipeline} but {clock}MHz clock physically requires "
+            f"depth={final_pipeline} to meet timing. Overriding to prevent timing violations."
+        )
+    else:
+        reasoning.append(
+            f"PIPELINE | depth={final_pipeline} (user requested={user_pipeline}, "
+            f"clock={clock}MHz requires={required_pipeline}) — no override needed."
+        )
 
     return {
-        "data_width":     config["data_width"],
-        "addr_width":     addr_width,
-        "num_banks":      num_banks,
-        "num_ports":      config["num_ports"],
-        "pipeline_depth": pipeline_depth,
-        "arbiter_module": selected_arbiter,
+        "architecture":  selected_arch,
+        "data_width":    data_width,
+        "addr_width":    addr_width,
+        "num_banks":     actual_banks,
+        "num_ports":     ports,
+        "arbiter_type":  final_arbiter,
+        "pipeline_depth": final_pipeline,
+        "decision_log":  reasoning,
+        "clock":         clock,
+        "mem_size_kb":   mem_size_kb,
     }
 
 
-def generate_top_wrapper(params, output_dir="output_rtl"):
-    """
-    Generates ima_generated_subsystem.v — a thin Verilog wrapper that
-    instantiates memory_top_interleaved with the computed hardware parameters.
-    """
-    os.makedirs(output_dir, exist_ok=True)
-    filepath = os.path.join(output_dir, "ima_generated_subsystem.v")
+# =============================================================================
+# VERILOG WRAPPER GENERATORS — One per architecture
+# =============================================================================
 
-    verilog_code = f"""\
+def _header(params):
+    """Common file header block."""
+    return f"""\
 // =============================================================================
-// INTELLIGENT MEMORY ARCHITECT (IMA) GENERATOR — AUTO-GENERATED OUTPUT
-// =============================================================================
+// INTELLIGENT MEMORY ARCHITECT (IMA) — AUTO-GENERATED OUTPUT
 // DO NOT EDIT MANUALLY. Re-run generator.py to regenerate.
-//
-// Architecture   : INTERLEAVED BANK MEMORY (Architecture 3)
+// Architecture   : {params['architecture'].upper()}
 // Total Ports    : {params['num_ports']}
 // Memory Banks   : {params['num_banks']}
 // Data Width     : {params['data_width']} bits
 // Address Width  : {params['addr_width']} bits
-// Arbiter Module : {params['arbiter_module']}
+// Arbiter        : {params['arbiter_type']}
 // Pipeline Depth : {params['pipeline_depth']}
+// Clock Target   : {params['clock']} MHz
 // =============================================================================
-
-module ima_generated_subsystem (
-    input  wire                                                  clk,
-    input  wire                                                  reset,
-
-    input  wire [{params['num_ports']}-1:0]                      port_req,
-    input  wire [{params['num_ports']}-1:0]                      port_we,
-    input  wire [({params['num_ports']}*{params['addr_width']})-1:0]  port_addr,
-    input  wire [({params['num_ports']}*{params['data_width']})-1:0]  port_wdata,
-    output wire [({params['num_ports']}*{params['data_width']})-1:0]  port_rdata,
-    output wire [{params['num_ports']}-1:0]                      port_rvalid
-);
-
-    // Auto-generated instantiation of the master Architecture 3 template.
-    // All parameters injected from IMA Decision Engine calculations.
-    memory_top_interleaved #(
-        .DATA_WIDTH    ({params['data_width']}),
-        .ADDR_WIDTH    ({params['addr_width']}),
-        .NUM_BANKS     ({params['num_banks']}),
-        .NUM_PORTS     ({params['num_ports']}),
-        .PIPELINE_DEPTH({params['pipeline_depth']})
-    ) optimized_memory_core (
-        .clk        (clk),
-        .reset      (reset),
-        .port_req   (port_req),
-        .port_we    (port_we),
-        .port_addr  (port_addr),
-        .port_wdata (port_wdata),
-        .port_rdata (port_rdata),
-        .port_rvalid(port_rvalid)
-    );
-
-endmodule
 """
 
-    with open(filepath, "w") as f:
-        f.write(verilog_code)
 
-    print(f"\n[Output]")
-    print(f"  ✅ Generated  : {filepath}")
+def generate_monolithic(params, output_dir):
+    """Arch 1: Monolithic — single port, direct SRAM, no arbiter."""
+    code = _header(params) + f"""
+module ima_generated_subsystem (
+    input  wire                          clk,
+    input  wire                          we,
+    input  wire [{params['addr_width']}-1:0] addr,
+    input  wire [{params['data_width']}-1:0] write_data,
+    output wire [{params['data_width']}-1:0] read_data
+);
+    // Direct single-port SRAM instantiation — zero overhead
+    memory_bank #(
+        .DATA_WIDTH({params['data_width']}),
+        .ADDR_WIDTH({params['addr_width']})
+    ) sram (
+        .clk(clk), .we(we), .addr(addr),
+        .write_data(write_data), .read_data(read_data)
+    );
+endmodule
+"""
+    return code
 
+
+def generate_banked(params, output_dir):
+    """Arch 2: Standard Banked — block-mapped, parallel banks."""
+    code = _header(params) + f"""
+module ima_generated_subsystem (
+    input  wire                                          clk,
+    input  wire                                          reset,
+    input  wire [{params['num_ports']}-1:0]              port_req,
+    input  wire [{params['num_ports']}-1:0]              port_we,
+    input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
+    input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
+    output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
+    output wire [{params['num_ports']}-1:0]              port_rvalid
+);
+    // Block-mapped banked memory using address_map_block + arbiter_{params['arbiter_type']}
+    memory_top_banked #(
+        .DATA_WIDTH({params['data_width']}),
+        .ADDR_WIDTH({params['addr_width']}),
+        .NUM_BANKS({params['num_banks']}),
+        .NUM_PORTS({params['num_ports']}),
+        .PIPELINE_DEPTH({params['pipeline_depth']})
+    ) core (
+        .clk(clk), .reset(reset),
+        .port_req(port_req), .port_we(port_we),
+        .port_addr(port_addr), .port_wdata(port_wdata),
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+    );
+endmodule
+"""
+    return code
+
+
+def generate_interleaved(params, output_dir):
+    """Arch 3: Interleaved — LSB bank routing, max sequential bandwidth."""
+    code = _header(params) + f"""
+module ima_generated_subsystem (
+    input  wire                                          clk,
+    input  wire                                          reset,
+    input  wire [{params['num_ports']}-1:0]              port_req,
+    input  wire [{params['num_ports']}-1:0]              port_we,
+    input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
+    input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
+    output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
+    output wire [{params['num_ports']}-1:0]              port_rvalid
+);
+    // Interleaved crossbar: LSB routing => sequential addresses hit different banks in parallel
+    // Theoretical peak BW = {params['num_banks']} banks x {params['data_width']}b x {params['clock']}MHz
+    memory_top_interleaved #(
+        .DATA_WIDTH({params['data_width']}),
+        .ADDR_WIDTH({params['addr_width']}),
+        .NUM_BANKS({params['num_banks']}),
+        .NUM_PORTS({params['num_ports']}),
+        .PIPELINE_DEPTH({params['pipeline_depth']})
+    ) optimized_memory_core (
+        .clk(clk), .reset(reset),
+        .port_req(port_req), .port_we(port_we),
+        .port_addr(port_addr), .port_wdata(port_wdata),
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+    );
+endmodule
+"""
+    return code
+
+
+def generate_multi_port(params, output_dir):
+    """Arch 4: Multi-Port — full NxM crossbar for high port count."""
+    code = _header(params) + f"""
+module ima_generated_subsystem (
+    input  wire                                          clk,
+    input  wire                                          reset,
+    input  wire [{params['num_ports']}-1:0]              port_req,
+    input  wire [{params['num_ports']}-1:0]              port_we,
+    input  wire [({params['num_ports']}*{params['addr_width']})-1:0] port_addr,
+    input  wire [({params['num_ports']}*{params['data_width']})-1:0] port_wdata,
+    output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
+    output wire [{params['num_ports']}-1:0]              port_rvalid
+);
+    // Full {params['num_ports']}x{params['num_banks']} crossbar matrix
+    // Arbiter: {params['arbiter_type']} per bank
+    memory_top_multi_port #(
+        .DATA_WIDTH({params['data_width']}),
+        .ADDR_WIDTH({params['addr_width']}),
+        .NUM_BANKS({params['num_banks']}),
+        .NUM_PORTS({params['num_ports']}),
+        .PIPELINE_DEPTH({params['pipeline_depth']})
+    ) crossbar_core (
+        .clk(clk), .reset(reset),
+        .port_req(port_req), .port_we(port_we),
+        .port_addr(port_addr), .port_wdata(port_wdata),
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+    );
+endmodule
+"""
+    return code
+
+
+def generate_replicated(params, output_dir):
+    """Arch 5: Replicated — one SRAM copy per read port, write broadcast."""
+    code = _header(params) + f"""
+module ima_generated_subsystem (
+    input  wire                                          clk,
+    input  wire                                          reset,
+    input  wire [{params['num_ports']}-1:0]              port_req,
+    input  wire [{params['num_ports']}-1:0]              port_we,
+    input  wire [{params['addr_width']}-1:0]             shared_addr,
+    input  wire [{params['data_width']}-1:0]             write_data,
+    output wire [({params['num_ports']}*{params['data_width']})-1:0] port_rdata,
+    output wire [{params['num_ports']}-1:0]              port_rvalid
+);
+    // {params['num_banks']} replicas — writes broadcast to all, reads served in parallel
+    // No arbiter needed: each port reads its own dedicated replica
+    memory_top_replicated #(
+        .DATA_WIDTH({params['data_width']}),
+        .ADDR_WIDTH({params['addr_width']}),
+        .NUM_REPLICAS({params['num_banks']}),
+        .PIPELINE_DEPTH({params['pipeline_depth']})
+    ) replicated_core (
+        .clk(clk), .reset(reset),
+        .port_req(port_req), .port_we(port_we),
+        .shared_addr(shared_addr), .write_data(write_data),
+        .port_rdata(port_rdata), .port_rvalid(port_rvalid)
+    );
+endmodule
+"""
+    return code
+
+
+# =============================================================================
+# DISPATCH TABLE — maps architecture name to generator function
+# =============================================================================
+
+ARCH_GENERATORS = {
+    "monolithic":  generate_monolithic,
+    "banked":      generate_banked,
+    "interleaved": generate_interleaved,
+    "multi_port":  generate_multi_port,
+    "replicated":  generate_replicated,
+}
+
+
+# =============================================================================
+# MAIN
+# =============================================================================
 
 def main():
-    print()
-    config    = load_config("config.json")
-    hw_params = calculate_hardware_parameters(config)
+    print("\n" + "=" * 65)
+    print("  INTELLIGENT MEMORY ARCHITECT (IMA) — Decision Engine v2.0")
+    print("=" * 65)
 
-    print("\n" + "=" * 60)
-    print("  Generating RTL Wrapper...")
-    print("=" * 60)
-    generate_top_wrapper(hw_params)
+    # Load config
+    config = load_config("config.json")
+    print(f"\n[Input] Loaded config.json with {len(config)} parameters.")
 
-    print("\n🚀 IMA Generator complete. File ready for synthesis.\n")
+    # Run full decision engine
+    params = intelligent_architecture_selector(config)
+
+    # Print decision log
+    print("\n[Decision Log]")
+    for i, line in enumerate(params["decision_log"], 1):
+        print(f"  {i}. {line}")
+
+    # Print final hardware parameters
+    print("\n[Final Hardware Parameters]")
+    print(f"  Architecture  : {params['architecture'].upper()}")
+    print(f"  DATA_WIDTH    : {params['data_width']} bits")
+    print(f"  ADDR_WIDTH    : {params['addr_width']} bits")
+    print(f"  NUM_BANKS     : {params['num_banks']}")
+    print(f"  NUM_PORTS     : {params['num_ports']}")
+    print(f"  ARBITER       : {params['arbiter_type']}")
+    print(f"  PIPELINE_DEPTH: {params['pipeline_depth']}")
+
+    # Generate Verilog wrapper
+    output_dir = "output_rtl"
+    os.makedirs(output_dir, exist_ok=True)
+
+    arch = params["architecture"]
+    generator_fn = ARCH_GENERATORS.get(arch)
+
+    if generator_fn is None:
+        print(f"\n[ERROR] No generator found for architecture '{arch}'.")
+        return
+
+    verilog_code = generator_fn(params, output_dir)
+    output_path = os.path.join(output_dir, "ima_generated_subsystem.v")
+
+    with open(output_path, "w") as f:
+        f.write(verilog_code)
+
+    peak_bw = (params['num_banks'] * params['data_width'] * params['clock']) / 1e3
+    print(f"\n[Output]")
+    print(f"  ✅ Generated  : {output_path}")
+    print(f"  Peak BW est. : {peak_bw:.1f} GB/s  "
+          f"({params['num_banks']} banks × {params['data_width']}b × {params['clock']}MHz)")
+    print("\n🚀 IMA Generator complete. RTL ready for synthesis.\n")
 
 
 if __name__ == "__main__":
